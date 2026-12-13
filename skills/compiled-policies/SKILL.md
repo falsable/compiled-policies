@@ -9,40 +9,41 @@ description: >-
 
 # Compiled Policies Agent Skill (`compiled-policies`)
 
-**compiled-policies** compiles business rules into frozen deterministic blocks (`congelado=True`, $\text{TPR}=1, \text{FPR}=0$) and exports formal `S*` slice contracts (with Z3/SMT invariants and boundary probes) into **A2-DLC**.
+**compiled-policies** compiles business rules into validated deterministic blocks, reuses them through the cascade identical text → equivalence judge → parameters → generate, and exports a block's invariants as an `S*` slice contract for **A2-DLC** (the SMT check is A2-DLC's; this repo only builds and schema-validates the contract). The benchmark verifiers are frozen (`congelado=True`, $\text{TPR}=1, \text{FPR}=0$).
 
 ---
 
 ## 1. Core Agent Workflows
 
 ### A. Exporting a Policy Block to an A2-DLC `S*` Contract (`bridge_a2dlc.py`)
-To generate a formal `contract.json` (`S*`) and `intent.json` for `a2dlc run`:
+To generate a `contract.json` (`S*`) for A2-DLC from a compiled block (needs `jsonschema` and the `a2dlc` repo cloned next to this one):
 
 ```python
-from bridge_a2dlc import ParamsPolitica, exportar_politica_negocio_a2dlc, extraer_invariantes_de_bloque
+from bridge_a2dlc import exportar_slice_contract, validar_contra_schema_a2dlc
 import json
 
-params = ParamsPolitica(
-    umbral_auto=500,
-    umbral_director=5000,
-    iva_porcentaje=21,
-    excepcion_seguridad=True,
-    excepcion_urgente=True,
+bloque = json.load(open("exp/reutilizacion/bloque_negocio.json", encoding="utf-8"))
+contract = exportar_slice_contract(
+    bloque,
+    slice_id="compras.procesar_solicitudes.v1",
+    funcion_nombre="src/compras/politica.py::procesar_solicitudes",
 )
-contract = exportar_politica_negocio_a2dlc(params, target_file="src/compras/politica.py")
+ok, msg = validar_contra_schema_a2dlc(contract)
+print(ok, msg)
 print(json.dumps(contract, indent=2))
 ```
 
-Or run the bridge test suite directly:
+Or run the bridge tests directly:
 ```bash
-pytest test_bridge_a2dlc.py -q
+python test_bridge_a2dlc.py     # or: pytest test_bridge_a2dlc.py -q
 ```
 
 ### B. Validating JSON Schema Contracts & Golden Corpus
 Before committing changes to contracts or policy blocks:
 ```bash
 python contracts/validar.py
-a2dlc check
+python corpus/grabar.py reproducir   # replay of the golden corpus, no model calls
+a2dlc check                          # by hand; no longer a gate in this repo
 ```
 
 ### C. Running the Seeded Benchmark & Perturbation Autotest

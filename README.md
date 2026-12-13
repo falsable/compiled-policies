@@ -23,12 +23,12 @@
 
 ## What is `compiled-policies`?
 
-**`compiled-policies` turns prose business rules into frozen, deterministic verifiers ($\text{TPR}=1, \text{FPR}=0$) and Z3 SMT contracts (`S*`) that coding agents cannot hallucinate or bypass.**
+**`compiled-policies` is research on compiling prose business rules into validated deterministic Python programs ("blocks") and reusing them through the cascade identical text → equivalence judge → parameters → generate.** A bridge exports a block's invariants as an A2-DLC slice contract (`S*`).
 
 Instead of paying a frontier LLM on every execution of a repetitive business policy (and risking silent drift on edge cases like VAT rounding or threshold boundaries):
-1. **Parametric Policy Compilation:** Compiles business rules into reusable deterministic Python blocks (`reutilizacion_parametros.py`), covering 20/20 policy variants with **0 silent failures** and **−72% total cost**, while rejecting 12/12 out-of-distribution structural rule changes.
-2. **A2-DLC Formal Contract Exporter (`bridge_a2dlc.py`):** Automatically extracts Z3 SMT invariants (§6.2 DSL) and boundary probes from compiled blocks into an [A2-DLC](https://github.com/falsable/a2dlc) `slice-contract` (`contract.json`).
-3. **Frozen Verifier Hierarchy & 120-Task Benchmark:** Enforces `congelado=True` verifiers (deterministic $\rightarrow$ calibrated statistical judge $\rightarrow$ human) backed by 120 seeded tasks and 360 perturbation traps.
+1. **Parametric Policy Compilation:** Compiles business rules into reusable deterministic Python blocks (`reutilizacion.py compilar`) and rewrites each with a `PARAMS` dictionary (`reutilizacion_parametros.py`). On synthetic variants it covered 20/20 substantive value changes with **0 silent failures** and **−72% total cost**, and rejected 12/12 hand-written variants with new rules (§12).
+2. **A2-DLC contract exporter (`bridge_a2dlc.py`):** builds an [A2-DLC](https://github.com/falsable/a2dlc) `slice-contract` (`contract.json`) and validates it against A2-DLC's `slice-contract.schema.json`, so the `a2dlc` repo has to be cloned next to this one. Invariants come from the block's `invariantes` field; a block without it (the blocks in `exp/` have none) gets a fixed list for the purchasing policy. The two boundary probes are fixed examples. This repo does not run Z3; the SMT check is done by A2-DLC.
+3. **Success contract & 120-task benchmark:** `contrato.py` rejects verifiers that are not `congelado=True` and requires them ordered from cheapest to most expensive (deterministic → calibrated statistical → human). The benchmark has 120 seeded tasks; its self-test needs the 120 correct answers to pass and 360 perturbed ones to fail ($\text{TPR}=1, \text{FPR}=0$).
 
 ---
 
@@ -39,9 +39,11 @@ Copy and paste this instruction into **Claude Code**, **Gemini CLI / Antigravity
 ```text
 Configure compiled-policies in this workspace:
 1. Copy the official agent skill from https://raw.githubusercontent.com/AldemarHdez/compiled-policies/main/skills/compiled-policies/SKILL.md into `.agents/skills/compiled-policies/SKILL.md` and `.claude/skills/compiled-policies/SKILL.md`, and read it.
-2. Run `pytest test_bridge_a2dlc.py -q` and `python contracts/validar.py` to verify the A2-DLC S* contract exporter and JSON Schema v1 contracts.
+2. Run `python test_bridge_a2dlc.py` (or `pytest test_bridge_a2dlc.py -q`) and `python contracts/validar.py` to verify the A2-DLC S* contract exporter and JSON Schema v1 contracts.
 3. When creating or modifying business policies, export the `S*` contract via `bridge_a2dlc.py` and verify the diff with `a2dlc check`.
 ```
+
+`test_bridge_a2dlc.py` and `contracts/validar.py` need `jsonschema`. Without the `a2dlc` clone next to this repo, two of the four bridge tests fail because the schema file is missing.
 
 ### Install the Bundled Agent Skill (`SKILL.md`) Directly
 
@@ -61,7 +63,7 @@ cp .claude/skills/compiled-policies/SKILL.md .agents/skills/compiled-policies/SK
 | **H5 Negative Test: Structural Rule Change Detection** (`§12`) | `negativos_parametros.py` · `exp/parametros_negativos/` | Rejects **`12 / 12` (`100%`)** out-of-distribution structural rule changes instead of silently mis-executing |
 | **H2 Equivalence Judge (`Jev` vs. Claude Haiku)** (`§11`) | `juez_jev.py` · `exp/jev_juez/` | Matches Claude Haiku **`40 / 40` (`100%`)** at **`~287×` lower cost** |
 | **Seeded Synthetic Benchmark & Perturbation Traps** (`§2`) | `benchmark/` (`python -m benchmark.verificar`) | **`120 / 120`** valid answers pass · **`360 / 360`** perturbation traps fail ($\text{TPR}=1, \text{FPR}=0$) |
-| **Golden Corpus Deterministic Replay** (`corpus/`) | `corpus/` · `contracts/validar.py` | **`130 / 130`** deterministic replay on Linux (`103 / 130` on Windows) |
+| **Golden Corpus Deterministic Replay** (`corpus/`) | `corpus/` · `contracts/validar.py` | **`130 / 130`** deterministic replay on the recording machine (`103 / 130` on Windows) |
 
 > *Honest scope caveat:* `§11` and `§12` evaluate synthetic policy variants reproducible by seed; H1 (`κ` calibration on small pilots) was rejected and H3 post-hoc drift detection did not replicate in the gate (`§9`).
 
@@ -83,28 +85,34 @@ Deliverables, all reproducible by seed:
 | File | What it is |
 |---|---|
 | `contrato.py` | Success contract spec (Pydantic) + metrics |
-| `benchmark/` | 120 synthetic tasks (4 levels; `extremo.py` with active traps) with seeded answers, deterministic verifiers, and self-test |
+| `benchmark/` | 120 synthetic tasks (4 levels; `extremo.py` with active traps) with seeded answers, deterministic verifiers, and self-test; `variantes.py` (§7) and `deriva.py` (§8) generate 40 policy variants and 40 drift tasks. The generated files are committed in `benchmark/out/` |
 | `kill_test.py` | Simulation: MDP vs. cascade vs. router vs. free agent, with parity and optimality tests |
 | `graficar.py` | Figure `resultados/kill_test.png` |
 | `experimento_kappa.py` · `analizar_kappa.py` | Real experiment with LLMs (plan → gate → execution → verifier) and its analysis |
-| `exp/` | Raw data: pilots, calibration, and the full experiment |
+| `exp/` | Raw data, one folder per run: `piloto`, `piloto_v2`, `calibracion`, `calibracion_v2`, `completo` (§5–6), `reutilizacion` (§7), `deriva` (§8), `jev_juez` (§11), `parametros` and `parametros_negativos` (§12) |
 | `reutilizacion.py` · `benchmark/variantes.py` | H2: compiled blocks, policy variants, and routers |
 | `comprobaciones.py` · `benchmark/deriva.py` | H3: data drift and runtime checks |
 | `resultados/` | CSVs from all sweeps + figure |
-| `docs/adr/` · `contracts/v1/` | ADR-001 (FN, API, BE) and the JSON Schema v1 contract with contract tests |
+| `docs/adr/` · `contracts/` | ADR-001 (FN, API, BE) and the JSON Schema v1 contract (`contracts/v1/bloques.schema.json`, examples in `contracts/v1/ejemplos/`) with its contract tests (`contracts/validar.py`) |
 | `docs/RETROSPECTIVE.md` | Step 7: false assumptions, where time was lost, heuristics |
 | `docs/PRIOR-ART.md` | Prior art for H2 (B17): what exists, what to adopt or adapt |
 | `juez_jev.py` | §11: Jev as the equivalence judge (OpenRouter), results in `exp/jev_juez/` |
 | `reutilizacion_parametros.py` · `negativos_parametros.py` | §12: H5, parametric reuse and its negative case, results in `exp/parametros/` and `exp/parametros_negativos/` |
-| `corpus/` | Golden corpus v1: 130 tasks with recorded events, artifacts, and calls; 130/130 replay |
+| `corpus/` | Golden corpus v1: 130 tasks with recorded events, artifacts, and calls; 130/130 replay (`corpus/README.md`) |
+| `bridge_a2dlc.py` · `test_bridge_a2dlc.py` | Exporter of a block's invariants to an A2-DLC slice contract and its 4 tests; a library with no CLI |
+| `skills/compiled-policies/SKILL.md` | Agent skill that describes the bridge, the contract tests, and the benchmark |
 
 ```bash
-pip install pydantic numpy pandas scipy matplotlib
+pip install pydantic numpy pandas scipy matplotlib jsonschema
 python -m benchmark.generar --por-nivel 10 --extremo 30 --salida benchmark/out
 python -m benchmark.verificar benchmark/out      # autotest
 python kill_test.py --salida resultados          # ~10 s
 python graficar.py resultados
 ```
+
+Run everything from the repo root (`python -m benchmark.*` needs it). Commands that spend money call the `claude` CLI at list price: `experimento_kappa.py`, `reutilizacion.py compilar|evaluar`, `comprobaciones.py compilar_b|evaluar`, `reutilizacion_parametros.py parametrizar|evaluar`, `negativos_parametros.py` and `corpus/grabar.py grabar`. `juez_jev.py` calls Jev through OpenRouter and needs `OPENROUTER_API_KEY`. These need no model: `kill_test.py`, `graficar.py`, `analizar_kappa.py`, the `analizar` stages, `python -m benchmark.verificar benchmark/out`, `python contracts/validar.py` and `python corpus/grabar.py reproducir`.
+
+Tooling folders: `.beads/` (issue tracker config and git hooks), `.a2dlc/` (A2-DLC config with the contract-validation and ruff checks; run `a2dlc check` by hand, it stopped being a gate on 2026-11-02), `.gemini/` (Gemini CLI hooks that call `a2dlc hook gemini`), `.claude/` (Claude Code settings) and `.tests-impact.json` (test registry for the local affected-tests script, empty so far).
 
 ---
 
@@ -487,7 +495,7 @@ Project total to date: ≈ 41 $ (list price).
 
 ---
 
-## 8. H3: data drift and runtime checks (`deriva.py`, `comprobaciones.py`)
+## 8. H3: data drift and runtime checks (`benchmark/deriva.py`, `comprobaciones.py`)
 
 **Hypothesis.** The policy doesn't change (the hash says "reuse"), but the DATA does: new months,
 amounts of a different magnitude, larger batches, a CSV exported with ';', etc. The block can fail
