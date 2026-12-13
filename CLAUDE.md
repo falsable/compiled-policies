@@ -9,7 +9,7 @@ stay in Spanish: the prompts are part of the golden-corpus contract (the replay 
 
 ## Commands
 - No manifest. Dependencies: `pip install pydantic numpy "pandas<3" scipy matplotlib jsonschema`
-  (the README omits `jsonschema`, used by `contracts/validar.py` and `corpus/grabar.py`). On Windows:
+  (`jsonschema` is used by `contracts/validar.py` and `corpus/grabar.py`). On Windows:
   a local `.venv` (`uv venv .venv`) and `PYTHONUTF8=1`, or `contracts/validar.py` fails with cp1252.
 - Run everything from the repo root (the scripts import `benchmark` as a module).
 - Free gates ($0), in this order:
