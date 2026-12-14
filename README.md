@@ -621,6 +621,10 @@ check, and human) 130 tasks were recorded with all their artifacts:
 - **Identical 130/130 replay** with no calls (0 $).
 - Recording cost: 13.19 $.
 
+The recorder (`resolver` in `corpus/grabar.py`) walks hash → judge → validity profile → run the
+block → invariants → cross-check or escalate. It has no parameter step: the corpus does not cover
+H5 (§12), which lives only in `reutilizacion_parametros.py`.
+
 | Group | Decisions | Wrong deliveries | Total cost per task (V = 2) |
 |---|---|---|---|
 | Normal (50) + variants (40) | 70 reuse · 18 generate · 2 unresolved | **0 of 88** | 0.094 $ |
